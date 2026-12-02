@@ -150,4 +150,70 @@ async function report(id){var r=await SB.from('reports').insert({listing_id:id,r
 function swapV(){var l=find(S.swapFor),m=L.filter(function(x){return x.seller_id===U.id});return '<button class="back" onclick="S.swapFor=null;render()">← Back</button><h2>Swap for '+esc(l.title)+'</h2><p class="sm">Choose your items to offer.</p>'+(m.map(function(x){return '<div class="pick'+(S.pick.indexOf(x.id)>-1?' on':'')+'" onclick="pk(\''+x.id+'\')"><div><b>'+esc(x.title)+'</b><div class="sm">₹'+x.price+'</div></div></div>'}).join('')||'<div class="empty">List an item first.</div>')+'<button class="btn" onclick="mkDeal(\'swap\')">Send swap request</button>'}
 function pk(id){var i=S.pick.indexOf(id);if(i>-1)S.pick.splice(i,1);else S.pick.push(id);render()}
 async function mkDeal(k){var l=find(S.swapFor||S.detail),o={listing_id:l.id,seller_id:l.seller_id,kind:k};
- if(k==='rent')o.rent_days=+$('dy').value;if(k==='swap'){if(!S.pick.length)return toast('Pick at le
+ if(k==='rent')o.rent_days=+$('dy').value;if(k==='swap'){if(!S.pick.length)return toast('Pick at least one item');o.offered=S.pick}
+ var r=await SB.from('deals').insert(o);if(r.error)return er(r.error);toast('Request sent');S.detail=S.swapFor=null;go('deals')}
+
+/* ---------- sell ---------- */
+function sell(){if(!P.email_verified)return '<h2>Sell clothes</h2><div class="box safe">Confirm your email (tap the link we sent you) before listing items. Then log out and in again.</div>';
+return '<h2>Sell clothes</h2><label class="pick" style="border-style:dashed"><span class="e">📷</span><div><b>Add photos (up to 4)</b><div class="sm" id="pn">Tap to choose</div></div><input id="ph" type="file" accept="image/*" multiple style="display:none" onchange="$(\'pn\').textContent=Math.min(4,this.files.length)+\' photo(s)\'"></label><input id="n" placeholder="Item name"><input id="b" placeholder="Brand"><div class="row"><select id="c">'+CATS.slice(1).map(function(c){return '<option>'+c+'</option>'}).join('')+'</select><input id="s" placeholder="Size"></div><div class="row"><input id="p" type="number" placeholder="Price ₹"><select id="d"><option>Like new</option><option>Good</option><option>Fair</option></select></div><textarea id="x" rows="3" placeholder="Description"></textarea><input id="r" type="number" placeholder="Rent per day ₹ (optional)"><input id="pt" placeholder="Outfit? List pieces: jacket, jeans, shoes"><div class="box safe">No counterfeit items or prohibited goods.</div><button class="btn" onclick="publish()">Publish listing</button>'}
+async function publish(){var n=$('n').value.trim();if(n.length<2||$('p').value==='')return toast('Add a name and a price');toast('Uploading…');var ph=[],fs=[].slice.call($('ph').files,0,4);
+ for(var i=0;i<fs.length;i++){var b=await shrink(fs[i]),path=U.id+'/'+Date.now()+'_'+i+'.jpg',u=await SB.storage.from('listing-photos').upload(path,b,{contentType:'image/jpeg'});if(u.error)return er(u.error);ph.push(path)}
+ var pt=$('pt').value.split(',').map(function(s){return s.trim()}).filter(Boolean),r=await SB.from('listings').insert({title:n,brand:$('b').value.trim()||null,category:pt.length?'Outfit':$('c').value,size:$('s').value.trim()||null,condition:$('d').value,description:$('x').value.trim()||null,price:+$('p').value,rent_per_day:+$('r').value||null,pieces:pt.length?pt:null,photos:ph,city:P.city});
+ if(r.error)return er(r.error);toast('Listing published');await refresh();go('me')}
+
+/* ---------- deals ---------- */
+async function loadDeals(){var r=await SB.from('deals').select(DC).order('created_at',{ascending:false});DEALS=r.data||[];CODES={};
+ await Promise.all(DEALS.filter(function(d){return(d.status==='agreed'&&d.buyer_id===U.id)||(d.status==='handed_over'&&d.seller_id===U.id)}).map(async function(d){var c=await SB.rpc('get_my_code',{d:d.id});CODES[d.id]=c.data}))}
+function dealsV(){return '<h2>Deals</h2>'+(DEALS.map(dealBox).join('')||'<div class="empty">No deals yet. Send a buy, rent or swap request from a listing.</div>')}
+function dealBox(d){var buyer=d.buyer_id===U.id,who=buyer?d.seller.username:d.buyer.username,a='',ph=PH[d.id+d.status];
+ var enter='<label class="pick" style="margin:6px 0"><span class="e">📷</span><div class="sm">'+(ph?'Photo added ✓':'Tap to add a condition photo (required)')+'</div><input type="file" accept="image/*" style="display:none" onchange="dealPhoto(\''+d.id+'\',\''+d.status+'\',this)"></label><div class="row"><input id="cd'+d.id+'" inputmode="numeric" placeholder="Enter code" style="margin:0"><button class="btn" style="margin:0" onclick="conf(\''+d.id+'\')">Confirm</button></div>';
+ var show='<div style="font-size:26px;letter-spacing:.3em;font-weight:700;color:var(--acc);margin:6px 0">'+esc(CODES[d.id]||'----')+'</div>';
+ if(d.status==='requested')a=buyer?'<div class="sm">Waiting for @'+esc(who)+' to accept.</div>':'<button class="btn" onclick="acc(\''+d.id+'\')">Accept request</button>';
+ else if(d.status==='agreed')a=buyer?'<div class="sm">When you receive the item, show this code to the seller:</div>'+show:'<div class="sm">Take a condition photo, then enter the code the buyer shows you:</div>'+enter;
+ else if(d.status==='handed_over')a=buyer?'<div class="sm">Returning the item? Add a photo, then enter the code the owner shows you:</div>'+enter:'<div class="sm">When the item comes back, show this return code:</div>'+show;
+ else a='<div class="sm">'+(d.status==='done'?'All done! '+(buyer?'You can now review the listing.':''):'Cancelled.')+'</div>';
+ return '<div class="box"><div class="sm">'+d.kind.toUpperCase()+(d.rent_days?' · '+d.rent_days+' days · deposit ₹'+d.deposit:'')+' · '+(buyer?'with seller':'from buyer')+' @'+esc(who)+'</div><b>'+esc(d.listing?d.listing.title:'(listing no longer available)')+'</b><div style="margin-top:6px"><span class="st'+(d.status==='done'?' ok':'')+'">'+d.status.replace('_',' ')+'</span></div><div style="margin-top:8px">'+a+'</div><button class="btn alt" onclick="startChat(\''+d.listing_id+'\',\''+(buyer?d.seller_id:d.buyer_id)+'\')">💬 Chat</button></div>'}
+async function acc(id){var r=await SB.rpc('accept_deal',{d:id});if(r.error)return er(r.error);await loadDeals();render()}
+async function dealPhoto(id,st,inp){var f=inp.files[0];if(!f)return;var b=await shrink(f),path=U.id+'/'+id+'_'+st+'.jpg',u=await SB.storage.from('deal-photos').upload(path,b,{contentType:'image/jpeg'});if(u.error&&!/exist/i.test(u.error.message))return er(u.error);var r=await SB.from('deal_photos').insert({deal_id:id,stage:st,path:path});if(r.error)return er(r.error);PH[id+st]=1;render()}
+async function conf(id){var r=await SB.rpc('advance_deal',{d:id,c:$('cd'+id).value.trim()});if(r.error)return toast(r.error.message);toast('Confirmed');await loadDeals();render()}
+
+/* ---------- chat ---------- */
+async function loadConvs(){var r=await SB.from('conversations').select('id,created_at,listing:listings(title),a:profiles!user_a(username),b:profiles!user_b(username)').order('created_at',{ascending:false});CV=r.data||[]}
+function chatList(){return '<h2>Chats</h2><div class="box safe">Keep chats in the app. Phone numbers, links and payment IDs are blocked.</div>'+(CV.map(function(c){var w=c.a.username===P.username?c.b.username:c.a.username;return '<div class="pick" onclick="openConv(\''+c.id+'\')"><div><b>@'+esc(w)+'</b><div class="sm">'+esc(c.listing?c.listing.title:'Listing removed')+'</div></div></div>'}).join('')||'<div class="empty">No chats yet. Open a listing and tap Chat.</div>')}
+async function startChat(lid,other){var r=await SB.from('conversations').select('id,user_a,user_b').eq('listing_id',lid),c=(r.data||[]).filter(function(x){return x.user_a===other||x.user_b===other})[0];
+ if(!c){var n=await SB.from('conversations').insert({listing_id:lid,user_b:other}).select('id').single();if(n.error)return er(n.error);c=n.data}
+ S.tab='chat';S.detail=S.swapFor=null;openConv(c.id)}
+async function openConv(id){S.chat=id;var r=await SB.from('messages').select('*').eq('conversation_id',id).order('created_at');MSGS=r.data||[];
+ if(CHN)SB.removeChannel(CHN);
+ CHN=SB.channel('m'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'conversation_id=eq.'+id},function(p){if(S.chat!==id||MSGS.some(function(m){return m.id===p.new.id}))return;MSGS.push(p.new);render();$('view').scrollTop=99999}).subscribe();
+ render();$('view').scrollTop=99999}
+function chatView(){var keep=$('mi')?$('mi').value:'';return '<button class="back" onclick="S.chat=null;loadConvs().then(render)">← Back</button><div class="box safe">Pick a public place to meet. Never share your home address or pay in advance.</div>'
++MSGS.map(function(m){var me=m.sender_id===U.id;return '<div style="display:flex;justify-content:'+(me?'flex-end':'flex-start')+'"><div style="max-width:78%;padding:9px 12px;border-radius:14px;margin-bottom:8px;border:1px solid var(--line);background:'+(me?'var(--pri)':'var(--card)')+';color:'+(me?'var(--priInk)':'var(--ink)')+'">'+esc(m.body)+'</div></div>'}).join('')
++'<div class="row" style="margin-top:10px"><input id="mi" value="'+esc(keep)+'" placeholder="Type a message" style="flex:3;margin:0"><button class="btn" style="flex:1;margin:0" onclick="send()">Send</button></div>'}
+async function send(){var t=$('mi').value.trim();if(!t)return;if(BAD.test(t))return toast('Keep chats in the app: phone numbers, links and payment IDs are blocked.');var r=await SB.from('messages').insert({conversation_id:S.chat,body:t});if(r.error)return er(r.error);$('mi').value=''}
+
+/* ---------- profile & admin ---------- */
+function me(){var m=L.filter(function(l){return l.seller_id===U.id});return '<div class="box" style="text-align:center"><div style="font-size:46px">😊</div><b>@'+esc(P.username)+'</b><div class="sm">'+esc(P.city)+' · '+P.deals_done+' completed deals</div><div class="sm" style="margin-top:8px">Email: '+esc(U.email)+(P.email_verified?' ✔':' (not confirmed)')+' · Phone: '+(P.phone_verified?'verified ✔':'not verified')+'</div>'+(P.is_admin?'<button class="btn alt" onclick="S.tab=\'admin\';loadAdm()">Admin panel</button>':'')+'<button class="btn warn" onclick="SB.auth.signOut()">Log out</button></div><h2>My listings</h2>'
++(m.map(function(l){return '<div class="pick" style="cursor:default"><div style="flex:1"><b>'+esc(l.title)+'</b><div class="sm">₹'+l.price+'</div></div><button class="chip" onclick="setSt(\''+l.id+'\',\'sold\')">Sold</button> <button class="chip" onclick="setSt(\''+l.id+'\',\'removed\')">Remove</button></div>'}).join('')||'<div class="empty">Nothing listed yet.</div>')}
+async function setSt(id,s){var r=await SB.from('listings').update({status:s}).eq('id',id);if(r.error)return er(r.error);await refresh();render()}
+async function loadAdm(){var a=await Promise.all([SB.from('reports').select('id,listing_id,listing:listings(title,seller:profiles!seller_id(username))').eq('status','open'),SB.from('profiles').select('id,username,banned,deals_done').order('created_at',{ascending:false}),SB.from('private_contacts').select('user_id,email_key')]);ADM={r:a[0].data||[],u:a[1].data||[],c:a[2].data||[]};render()}
+function adminV(){if(!ADM)return '<div class="empty">Loading…</div>';var em={};ADM.c.forEach(function(c){em[c.user_id]=c.email_key});
+return '<button class="back" onclick="go(\'me\')">← Back</button><h2>Reported listings ('+ADM.r.length+')</h2>'+(ADM.r.map(function(r){return '<div class="pick" style="cursor:default"><div style="flex:1"><b>'+esc(r.listing?r.listing.title:'?')+'</b><div class="sm">@'+esc(r.listing&&r.listing.seller?r.listing.seller.username:'?')+'</div></div><button class="chip" onclick="admRem(\''+r.listing_id+'\')">Remove</button> <button class="chip" onclick="admDis(\''+r.id+'\')">Dismiss</button></div>'}).join('')||'<div class="sm">No open reports.</div>')
++'<h2>Users</h2>'+ADM.u.map(function(u){return '<div class="pick" style="cursor:default"><div style="flex:1"><b>@'+esc(u.username)+'</b><div class="sm">'+esc(em[u.id]||'')+' · '+u.deals_done+' deals'+(u.banned?' · BANNED':'')+'</div></div><button class="chip" onclick="ban(\''+u.id+'\','+!u.banned+')">'+(u.banned?'Unban':'Ban')+'</button></div>'}).join('')}
+async function admRem(id){var r=await SB.from('listings').delete().eq('id',id);if(r.error)return er(r.error);await refresh();loadAdm()}
+async function admDis(id){await SB.from('reports').update({status:'dismissed'}).eq('id',id);loadAdm()}
+async function ban(id,f){var r=await SB.rpc('admin_set_ban',{uid:id,flag:f});if(r.error)return er(r.error);loadAdm()}
+
+/* ---------- shell ---------- */
+async function go(t){S.tab=t;S.detail=S.swapFor=S.chat=null;if(t==='deals')await loadDeals();if(t==='chat')await loadConvs();render()}
+function render(){var v=$('view');
+ if(!ready){v.innerHTML='<div class="empty">Loading…</div>';return}
+ if(S.flow==='rec'){v.innerHTML=recV();$('nav').innerHTML='';return}
+ if(!U){v.innerHTML=loginV();$('nav').innerHTML='';return}
+ var h=S.chat?chatView():S.swapFor?swapV():S.detail?detail():S.tab==='admin'?adminV():{home:home,wish:wish,sell:sell,chat:chatList,deals:dealsV,me:me}[S.tab]();
+ v.innerHTML=h;$('nav').innerHTML=TABS.map(function(t){return '<button class="'+(S.tab===t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>'}).join('')}
+render();
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){})}
+</script>
+</body>
+</html>
