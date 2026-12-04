@@ -81,11 +81,14 @@ textarea{resize:none}
 .lg{height:34px;width:auto;vertical-align:middle;margin-right:8px}
 .agrid.cmp{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.agrid.cmp .box{padding:4px;margin:0}
 .tn{position:relative;display:block}.tn img{width:100%;height:96px;object-fit:cover;border-radius:8px;display:block}.tn span{position:absolute;left:4px;bottom:4px;font-size:10px;background:rgba(0,0,0,.72);color:#fff;padding:1px 6px;border-radius:6px}
+.logo .lg{height:46px;margin:0}
+header,nav,button,.chip,.btn,.tag,h2,.logo{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,.bub{-webkit-user-select:text;user-select:text}
+.lerr:not(:empty){color:var(--danger);font-size:14px;margin:2px 0 8px}
 </style>
 </head>
 <body>
 <div id="app">
-<header><div class="logo">Reloop</div><div class="tag">thrift it. rewear it. reloop it.</div></header>
+<header><div class="logo" aria-label="Reloop"></div><div class="tag">thrift it. rewear it. reloop it.</div></header>
 <main id="view"></main>
 <nav id="nav"></nav>
 </div>
@@ -123,7 +126,8 @@ async function setUser(s){var nu=s?s.user:null;if(nu&&U&&nu.id===U.id)return;U=n
 async function refresh(){var a=await Promise.all([SB.from('listings').select('*,seller:profiles!seller_id(username,deals_done)').eq('status','active').order('created_at',{ascending:false}).limit(300),SB.from('wishlist').select('listing_id')]);L=a[0].data||[];WL=(a[1].data||[]).map(function(x){return x.listing_id})}
 SB.auth.onAuthStateChange(function(ev,s){setTimeout(function(){if(ev==='PASSWORD_RECOVERY')S.flow='rec';setUser(s).then(function(){if(ev==='PASSWORD_RECOVERY')render()})},0)});
 
-async function auth(){var em=$('em').value.trim(),pw=$('pw').value;if(!em||!pw)return toast('Enter email and password');
+function lerr(m){var e=$('lerr');if(e)e.textContent=m}
+async function auth(){var em=$('em').value.trim(),pw=$('pw').value;lerr('');if(!em||!pw)return lerr('Enter your email and password');
  if(S.mode==='up'){var un=$('un').value.trim().toLowerCase();
   if(!/^[a-z0-9_.]{3,20}$/.test(un))return toast('Username: 3-20 letters, numbers, _ or .');
   if(pw.length<6)return toast('Password needs 6+ characters');
@@ -131,14 +135,14 @@ async function auth(){var em=$('em').value.trim(),pw=$('pw').value;if(!em||!pw)r
   var r=await SB.auth.signUp({email:em,password:pw,options:{data:{username:un},emailRedirectTo:location.href.split('#')[0]}});
   if(r.error)return toast(/database/i.test(r.error.message)?'That username is taken or too similar to another one':r.error.message);
   S.mode='in';S.sent=em;render()}
- else{var r2=await SB.auth.signInWithPassword({email:em,password:pw});if(r2.error)toast(r2.error.message)}}
+ else{var r2=await SB.auth.signInWithPassword({email:em,password:pw});if(r2.error){var m=r2.error.message||'';if(/invalid login/i.test(m)){var x=await SB.rpc('check_email_registered',{e:em});lerr(x.error?'Incorrect email or password':(x.data?'Incorrect password':'User does not exist'))}else if(/not confirmed/i.test(m))lerr('Please confirm your email first. Check your inbox for the link.');else lerr(m)}}}
 async function forgot(){var em=$('em').value.trim();if(!em)return toast('Type your email first');var r=await SB.auth.resetPasswordForEmail(em,{redirectTo:location.href.split('#')[0]});toast(r.error?r.error.message:'Reset link sent. Check your email.')}
 async function newPw(){var p=$('np').value;if(p.length<6)return toast('6+ characters');var r=await SB.auth.updateUser({password:p});if(r.error)return er(r.error);S.flow=0;toast('Password updated');render()}
 function loginV(){var up=S.mode==='up';return '<div style="text-align:center;margin-top:18px"><img src="'+LOGO+'" style="height:96px;width:auto"></div><h2 style="margin-top:12px;text-align:center">Welcome to Reloop.</h2><p class="sm">Buy, sell, swap and rent clothes with students near you.</p>'
 +(S.sent?'<div class="box safe">We sent a confirmation link to '+esc(S.sent)+'. Tap it, then log in here.</div>':'')
 +(up?'<input id="un" placeholder="Choose a username (letters, numbers, _ .)">':'')+'<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">'
 +(up?'<label class="sm" style="display:block;margin-bottom:10px"><input id="ok" type="checkbox" style="width:auto;margin:0 6px 0 0">I am 16 or older and agree to the community rules</label>':'')
-+'<button class="btn" onclick="auth()">'+(up?'Create account':'Log in')+'</button><button class="btn alt" onclick="S.mode=\''+(up?'in':'up')+'\';S.sent=0;render()">'+(up?'I already have an account':'New here? Sign up')+'</button>'+(up?'':'<button class="btn warn" onclick="forgot()">Forgot my password?</button>')}
++'<div id="lerr" class="lerr"></div><button class="btn" onclick="auth()">'+(up?'Create account':'Log in')+'</button><button class="btn alt" onclick="S.mode=\''+(up?'in':'up')+'\';S.sent=0;render()">'+(up?'I already have an account':'New here? Sign up')+'</button>'+(up?'':'<button class="btn warn" onclick="forgot()">Forgot my password?</button>')}
 function recV(){return '<h2>Set a new password</h2><input id="np" type="password" placeholder="New password (6+ characters)"><button class="btn" onclick="newPw()">Save password</button>'}
 
 /* ---------- browse ---------- */
@@ -154,7 +158,7 @@ return '<button class="back" onclick="back()">← Back</button>'+(l.photos&&l.ph
 +'<h2 style="margin-bottom:2px">'+esc(l.title)+'</h2><span class="price">₹'+l.price+'</span><div class="tags"><span>'+esc(l.brand||'Unbranded')+'</span><span>Size '+esc(l.size||'-')+'</span><span>'+esc(l.condition)+'</span><span>'+esc(l.city)+'</span></div><p>'+esc(l.description||'No description yet.')+'</p>'
 +(l.pieces&&l.pieces.length?'<div class="box"><b>Whole outfit includes</b><br>'+l.pieces.map(function(p){return '• '+esc(p)}).join('<br>')+'</div>':'')
 +'<div class="box">Sold by <span class="lk" onclick="openProf(\''+l.seller_id+'\')">@'+esc(l.seller.username)+'</span> · '+l.seller.deals_done+' deals done'+(SR&&SR.review_count?' · ★ '+SR.avg_rating+' ('+SR.review_count+' ratings)':'')+'</div><div class="box safe">Safety: meet in a public place, check the item before paying, never pay in advance.</div>'
-+(own?'<div class="box">This is your listing.</div>':(l.rent_per_day?'<div class="box"><b>Rent · ₹'+l.rent_per_day+'/day</b><div class="sm">A refundable deposit (about 25% of the value, min ₹100) is added. Renting needs a verified phone number.</div><select id="dy" style="margin:8px 0 0"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option></select></div>':'')
++(own?'<div class="box">This is your listing.</div>':(l.rent_per_day?'<div class="box"><b>Rent · ₹'+l.rent_per_day+'/day</b><div class="sm">A refundable deposit (about 25% of the value, min ₹100) is added.</div><select id="dy" style="margin:8px 0 0"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option></select></div>':'')
 +'<button class="btn" onclick="mkDeal(\'buy\')">Send buy request</button>'+(l.rent_per_day?'<button class="btn alt" onclick="mkDeal(\'rent\')">Request to rent</button>':'')
 +'<div class="sm" style="margin:8px 0">Payment: pay at the meetup, in person.</div><button class="btn alt" onclick="startChat(\''+l.id+'\',\''+l.seller_id+'\')">💬 Chat to arrange pickup</button><button class="btn alt" onclick="S.swapFor=S.detail;S.pick=[];render()">Propose a swap</button><button class="btn warn" onclick="report(\''+l.id+'\')">Report this listing</button>')
 +'<h2 style="margin-top:18px">Reviews ('+REV.length+') · ★ '+avg+'</h2>'+(REV.map(function(r){return '<div class="box"><b>@'+esc(r.reviewer.username)+'</b> · '+r.rating+'★<div class="sm">'+esc(r.comment)+'</div></div>'}).join('')||'<div class="sm">No reviews yet.</div>')
@@ -263,7 +267,7 @@ function histV(){if(!ME.h.length)return '<div class="empty">No finished deals ye
 async function leaveRev(id){var r=await SB.rpc('leave_review',{d:id,stars:+$('rs'+id).value,txt:$('rc'+id).value.trim()||null});if(r.error)return er(r.error);toast('Thanks for rating');await loadMe();render()}
 function secV(){var st=ME.id&&ME.id.status;
  return '<div class="box"><b>Email</b><div class="sm">'+esc(U.email)+(P.email_verified?' ✔ confirmed':' (not confirmed yet. Tap the link we emailed you)')+'</div></div>'
- +'<div class="box"><b>Phone number</b><div class="sm">'+(P.phone_verified?'Verified ✔':'Phone OTP is coming soon. India needs SMS approval first.')+'</div></div>'
+ 
  +'<div class="box"><b>Student ID</b>'+(P.id_verified?'<div class="sm">Approved ✔ You can sell.</div>':'<div class="sm" style="margin:4px 0 8px">'+(st==='pending'?'Submitted. An admin will check it soon.':st==='rejected'?'Rejected'+(ME.id.admin_note?': '+esc(ME.id.admin_note):'')+'. Send a clearer photo.':'Needed before you can sell. Upload a clear photo of your student ID and cover any Aadhaar or other numbers.')+'</div>'+(st==='pending'?'':'<select id="dt"><option value="student_id">Student ID</option><option value="other_id">Other ID</option></select><label class="pick"><span class="e">📷</span><div class="sm" id="idn">Tap to choose ID photo</div><input id="idf" type="file" accept="image/*" style="display:none" onchange="$(\'idn\').textContent=\'Photo chosen\'"></label><button class="btn" onclick="sendId()">Submit for approval</button>'))+'</div>'
  +'<div class="box"><b>Password</b><div class="sm" style="margin:4px 0 8px">For safety, a password can only be changed with the reset link we email to you.</div><button class="btn alt" onclick="forgot2()">Email me a reset link</button></div>'
  +'<button class="btn warn" onclick="SB.auth.signOut()">Log out</button>'}
