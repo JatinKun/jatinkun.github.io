@@ -1,4 +1,4 @@
-const C="reloop-v3";
+const C="reloop-v4";
 self.addEventListener("install",e=>{self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 // Only the app's own files are cached. Supabase data, photos and fonts always go straight to the network.
