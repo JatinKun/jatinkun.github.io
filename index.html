@@ -163,8 +163,10 @@ async function auth(){var em=$('em').value.trim(),pw=$('pw').value;lerr('');if(!
   if(pw.length<6)return toast('Password needs 6+ characters');
   if(!$('ok').checked)return toast('Please tick the age and rules box');
   try{await SB.rpc('drop_unconfirmed',{e:em})}catch(x){}
+  try{var ex=await SB.rpc('check_email_registered',{e:em});if(ex&&ex.data===true){S.mode='in';render();var le=$('lerr');if(le)le.textContent='This email is already registered. Log in instead, or use Forgot password.';return toast('This email is already registered')}}catch(x){}
   var r=await SB.auth.signUp({email:em,password:pw,options:{data:{username:un},emailRedirectTo:location.href.split('#')[0]}});
   if(r.error)return toast(/database/i.test(r.error.message)?'That username is taken or too similar to another one':r.error.message);
+  if(r.data&&r.data.user&&r.data.user.identities&&r.data.user.identities.length===0){S.mode='in';render();return toast('This email is already registered. Log in instead.')}
   S.mode='in';S.sent=em;render()}
  else{var r2=await SB.auth.signInWithPassword({email:em,password:pw});if(r2.error){var m=r2.error.message||'';if(/invalid login/i.test(m)){var x=await SB.rpc('check_email_registered',{e:em});lerr(x.error?'Incorrect email or password':(x.data?'Incorrect password':'User does not exist'))}else if(/not confirmed/i.test(m))lerr('Please confirm your email first. Check your inbox for the link.');else lerr(m)}}}
 async function forgot(){var em=$('em').value.trim();if(!em)return toast('Type your email first');var r=await SB.auth.resetPasswordForEmail(em,{redirectTo:location.href.split('#')[0]});toast(r.error?r.error.message:'Reset link sent. Check your email.')}
