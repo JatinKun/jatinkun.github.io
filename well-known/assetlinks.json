@@ -1,9 +1,0 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "io.github.jatinkun.reloop",
-        "sha256_cert_fingerprints": ["9F:23:58:3B:40:ED:49:BE:DD:04:FC:7F:42:25:32:35:13:7E:22:0E:C8:6A:67:58:C9:9E:F3:16:53:5A:C5:93"]
-      }
-    }]
-
