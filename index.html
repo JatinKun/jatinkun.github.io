@@ -162,6 +162,7 @@ async function auth(){var em=$('em').value.trim(),pw=$('pw').value;lerr('');if(!
   if(!/^[a-z0-9_.]{3,20}$/.test(un))return toast('Username: 3-20 letters, numbers, _ or .');
   if(pw.length<6)return toast('Password needs 6+ characters');
   if(!$('ok').checked)return toast('Please tick the age and rules box');
+  try{await SB.rpc('drop_unconfirmed',{e:em})}catch(x){}
   var r=await SB.auth.signUp({email:em,password:pw,options:{data:{username:un},emailRedirectTo:location.href.split('#')[0]}});
   if(r.error)return toast(/database/i.test(r.error.message)?'That username is taken or too similar to another one':r.error.message);
   S.mode='in';S.sent=em;render()}
